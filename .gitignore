@@ -1,0 +1,33 @@
+# --- Secretos y config local (NO subir) ---
+servidor/config.json
+**/config.json
+*.keystore
+*.jks
+
+# --- APK y artefactos de compilacion ---
+*.apk
+app/build/
+build/
+bin/
+obj/
+*.class
+*.dex
+
+# --- Firmware e imagenes del dispositivo (pesados / privados) ---
+*.img
+*.bin
+boot.img
+flash_*.bin
+
+# --- Modelo de voz Vosk (pesado, ~40 MB; se descarga aparte) ---
+**/voskmodel/
+*.zip
+
+# --- Scripts PowerShell muertos (sustituidos por captura.py; Defender los bloquea) ---
+servidor/capturar_*.ps1
+
+# --- Varios ---
+.venv/
+__pycache__/
+*.log
+.DS_Store

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Reloj Claude</title>
+<style>
+  :root{
+    --bg:#07090d; --panel:#12161f; --panel2:#1b2130; --line:#262d3d;
+    --tx:#eef2f8; --tx2:#9aa6bd; --tx3:#5f6b82;
+    --claude:#d97757; --claude2:#f0a085;
+    --blue:#5b8cff; --green:#36d399; --amber:#f6c445; --pink:#f06595; --spot:#1db954;
+    --r:26px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  html,body{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;overflow:hidden;background:var(--bg)}
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--tx);
+  }
+  /* --- pantalla completa del reloj (480x480) --- */
+  .device{ position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;background:var(--bg) }
+  .screen{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden}
+  .view{position:absolute;top:0;right:0;bottom:0;left:0;padding:22px 24px;display:flex;flex-direction:column;
+    transform:translateX(100%);transition:transform .32s cubic-bezier(.4,0,.2,1);opacity:0;pointer-events:none}
+  .view.active{transform:translateX(0);opacity:1;pointer-events:auto}
+  .view.back{transform:translateX(-100%)}
+
+  .top{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:var(--tx2);margin-bottom:6px}
+  .top .date{font-weight:600;letter-spacing:.3px}
+  .status{display:flex;align-items:center}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);margin-right:8px}
+  .topright{display:flex;align-items:center}
+  .ghome{margin-left:12px;font-size:16px;line-height:1;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:6px 11px;cursor:pointer;color:var(--tx);font-weight:600}
+  .ghome:active{background:var(--line)}
+  .back-btn{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--tx2);font-weight:600;cursor:pointer}
+
+  #home{justify-content:flex-start;padding-bottom:22px}
+  .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-bottom:4px}
+  .clock{font-size:72px;font-weight:200;letter-spacing:-2px;line-height:.92;text-align:center;
+    font-variant-numeric:tabular-nums;color:#eef2f8;margin-bottom:6px}
+  .clock .sec{font-size:24px;color:var(--claude);font-weight:400;margin-left:6px}
+  .weather{display:flex;align-items:center;justify-content:center}
+  .weather .t{font-size:30px;font-weight:300;line-height:1;margin:0 12px}
+  .weather .ico{font-size:30px}
+  .weather .meta{font-size:12px;color:var(--tx2);line-height:1.3;text-align:left}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:0}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:18px;height:66px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:.15s}
+  .tile:active{transform:scale(.94);background:var(--panel2)}
+  .tile .i{font-size:24px}
+  .tile .l{font-size:11px;color:var(--tx2);font-weight:600;margin-top:6px}
+
+  .mic{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);
+    width:52px;height:52px;border-radius:50%;z-index:40;cursor:pointer;
+    background:linear-gradient(145deg,var(--claude),#b85c3e);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 24px rgba(217,119,87,.45),0 0 0 6px rgba(217,119,87,.12)}
+  .mic:active{transform:translateX(-50%) scale(.92)}
+  .mic svg{width:24px;height:24px;fill:#fff}
+  .mic .pulse{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:50%;border:2px solid var(--claude);animation:pulse 2s infinite;opacity:0}
+  @keyframes pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.8);opacity:0}}
+
+  .h2{font-size:22px;font-weight:700;margin:2px 0 14px}
+  .scroll{overflow-y:auto;flex:1;margin:0 -6px;padding:0 6px 80px}
+  .scroll::-webkit-scrollbar{width:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:11px;
+    display:flex;align-items:center}
+  .card .ci{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto;margin-right:14px}
+  .card .cn{flex:1;min-width:0;margin-right:14px}
+  .card .cn b{font-size:16px;font-weight:600;display:block}
+  .card .cn span{font-size:12px;color:var(--tx3)}
+  .sw{width:50px;height:29px;border-radius:15px;background:#2a3142;position:relative;flex:0 0 auto;cursor:pointer;transition:.2s}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#fff;transition:.2s}
+  .sw.on{background:var(--green)}
+  .sw.on::after{left:24px}
+  .sw.on.blue{background:var(--blue)} .sw.on.amber{background:var(--amber)}
+
+  #spotify{padding-bottom:92px}
+  #spotify .art{width:104px;height:104px;border-radius:20px;margin:0 auto 12px;
+    background:linear-gradient(135deg,#1db954,#0a6b2e,#083d1b);display:flex;align-items:center;justify-content:center;font-size:40px;
+    box-shadow:0 12px 30px rgba(29,185,84,.3)}
+  .track{text-align:center}
+  .track b{font-size:20px;display:block}
+  .track span{font-size:14px;color:var(--tx2)}
+  .bar{height:5px;border-radius:3px;background:#2a3142;margin:16px 4px 6px;overflow:hidden}
+  .bar>div{height:100%;width:38%;background:var(--spot);border-radius:3px}
+  .times{display:flex;justify-content:space-between;font-size:11px;color:var(--tx3);margin:0 4px}
+  .controls{display:flex;align-items:center;justify-content:center;margin-top:14px}
+  .controls .pc{font-size:26px;color:var(--tx);cursor:pointer}
+  .controls .play{margin:0 28px}
+  .controls .play{width:58px;height:58px;border-radius:50%;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+  .scene{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;cursor:pointer;transition:.15s}
+  .scene:active{transform:scale(.96)}
+  .scene .si{font-size:24px}
+  .scene b{display:block;font-size:14px;margin-top:8px}
+  .scene span{font-size:11px;color:var(--tx3)}
+  .sensor{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 14px;margin-top:11px;font-size:14px}
+  .sensor b{font-size:17px}
+
+  #claude-ov{position:absolute;top:0;right:0;bottom:0;left:0;background:rgba(5,7,11,.94);z-index:50;
+    display:none;flex-direction:column;align-items:center;justify-content:center;padding:34px;text-align:center}
+  #claude-ov.show{display:flex}
+  .orb{width:120px;height:120px;border-radius:50%;position:relative;margin-bottom:26px;
+    background:radial-gradient(circle at 35% 35%,var(--claude2),var(--claude) 55%,#9e4b32);
+    box-shadow:0 0 60px rgba(217,119,87,.55)}
+  .orb.listen{animation:breathe 1.4s ease-in-out infinite}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  .waves{display:flex;align-items:center;justify-content:center;height:40px;margin-bottom:18px}
+  .waves span{width:5px;margin:0 2.5px;background:var(--claude);border-radius:3px;animation:w .9s ease-in-out infinite}
+  @keyframes w{0%,100%{height:8px}50%{height:34px}}
+  .ov-label{font-size:14px;color:var(--claude2);letter-spacing:2px;text-transform:uppercase;font-weight:700;margin-bottom:12px}
+  .ov-text{font-size:21px;line-height:1.35;font-weight:500;max-width:360px;min-height:58px}
+  .ov-text .u{color:var(--tx2);font-size:16px}
+  .confirm{display:flex;justify-content:center;margin-top:24px}
+  .confirm button{border:0;border-radius:16px;padding:13px 26px;font-size:16px;font-weight:700;cursor:pointer;margin:0 7px}
+  .confirm .no{background:var(--panel2);color:var(--tx)}
+  .confirm .yes{background:var(--claude);color:#fff}
+  .ov-close{position:absolute;top:18px;right:22px;font-size:26px;color:var(--tx3);cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="device">
+  <div class="screen">
+
+    <div class="view active" id="home">
+      <div class="top">
+        <span class="date" id="date">—</span>
+        <span class="topright">
+          <span class="status"><span class="dot"></span><span>Claude</span></span>
+          <span class="ghome" onclick="goGoogle()">⌂ Google</span>
+        </span>
+      </div>
+      <div class="center">
+        <div class="clock" id="clock">00:00<span class="sec" id="sec">00</span></div>
+        <div class="weather">
+          <span class="ico">⛅</span>
+          <span class="t">19°</span>
+          <span class="meta">Parcialmente nublado<br>Madrid · máx 21° mín 9°</span>
+        </div>
+      </div>
+      <div class="tiles">
+        <div class="tile" onclick="go('ha')"><span class="i">🏠</span><span class="l">Casa</span></div>
+        <div class="tile" onclick="go('apps')"><span class="i">🖥️</span><span class="l">Mis Apps</span></div>
+        <div class="tile" onclick="go('pantalla')"><span class="i">📺</span><span class="l">Pantalla</span></div>
+      </div>
+    </div>
+
+    <div class="view" id="luces">
+      <div class="top"><span class="back-btn" onclick="home('luces')">‹ Atrás</span><span class="status">Google Home</span></div>
+      <div class="h2">💡 Luces</div>
+      <div class="scroll">
+        <div class="card"><div class="ci" style="background:#2a2410;color:var(--amber)">✨</div>
+          <div class="cn"><b>Todas las luces</b><span>5 encendidas</span></div>
+          <div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">🛋️</div>
+          <div class="cn"><b>Salón</b><span>Cálida · 60%</span></div><div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">🛏️</div>
+          <div class="cn"><b>Dormitorio</b><span>Apagada</span></div><div class="sw" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">🍳</div>
+          <div class="cn"><b>Cocina</b><span>Blanca · 100%</span></div><div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">💻</div>
+          <div class="cn"><b>Despacho</b><span>Cálida · 40%</span></div><div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--blue)">🖥️</div>
+          <div class="cn"><b>Tira LED PC</b><span>Azul</span></div><div class="sw on blue" onclick="tog(this)"></div></div>
+      </div>
+    </div>
+
+    <div class="view" id="ha">
+      <div class="top"><span class="back-btn" onclick="home('ha')">‹ Atrás</span><span class="status">Home Assistant</span></div>
+      <div class="h2">🏠 Casa</div>
+      <div class="scroll">
+        <div class="grid2">
+          <div class="scene" onclick="flash(this)"><div class="si">🌙</div><b>Buenas noches</b><span>Apaga todo</span></div>
+          <div class="scene" onclick="flash(this)"><div class="si">🎬</div><b>Cine</b><span>Luz tenue</span></div>
+          <div class="scene" onclick="flash(this)"><div class="si">☀️</div><b>Buenos días</b><span>Persianas + luz</span></div>
+          <div class="scene" onclick="flash(this)"><div class="si">🎮</div><b>Gaming</b><span>PC + ambiente</span></div>
+        </div>
+        <div class="sensor"><span>🌡️ Temperatura salón</span><b>21,4°</b></div>
+        <div class="sensor"><span>💧 Humedad</span><b>48%</b></div>
+        <div class="sensor"><span>🚪 Puerta entrada</span><b>Cerrada</b></div>
+        <div class="card" style="margin-top:11px"><div class="ci" style="background:#102418;color:var(--green)">🔌</div>
+          <div class="cn"><b>Enchufe calefactor</b><span>Despacho</span></div><div class="sw on" onclick="tog(this)"></div></div>
+      </div>
+    </div>
+
+    <div class="view" id="spotify">
+      <div class="top"><span class="back-btn" onclick="home('spotify')">‹ Atrás</span><span class="status" style="color:var(--spot)">● Spotify</span></div>
+      <div class="art">🎧</div>
+      <div class="track"><b id="sp-title">Weightless</b><span>Marconi Union</span></div>
+      <div class="bar"><div id="sp-prog"></div></div>
+      <div class="times"><span id="sp-cur">2:14</span><span>5:48</span></div>
+      <div class="controls">
+        <span class="pc">⏮</span>
+        <span class="play" id="sp-play" onclick="togPlay()">⏸</span>
+        <span class="pc">⏭</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--tx3);font-size:13px">
+        🔊 <div class="bar" style="flex:1;margin:0"><div style="width:55%;background:var(--tx2)"></div></div>
+        <span>PC de Víctor</span>
+      </div>
+    </div>
+
+    <div class="view" id="apps">
+      <div class="top"><span class="back-btn" onclick="home('apps')">‹ Atrás</span><span class="status">PC de Víctor · 📡</span></div>
+      <div class="h2">🖥️ Mis Apps</div>
+      <div class="scroll" id="appslist"></div>
+    </div>
+
+    <div class="view" id="pantalla">
+      <div class="top"><span class="back-btn" onclick="home('pantalla')">‹ Atrás</span><span class="status">PC de Víctor · 📺</span></div>
+      <div class="h2">📺 Pantalla</div>
+      <div class="scroll" id="pantalla-lista">
+        <div id="pantalla-msg" style="color:var(--tx3);text-align:center;margin:10px 6px;font-size:12px">Buscando ventanas…</div>
+      </div>
+      <div id="pantalla-visor" style="display:none;position:absolute;inset:0;background:#000;z-index:5">
+        <img id="pantalla-img" onclick="pantallaClick(event)" style="width:100%;height:100%;object-fit:contain" alt="">
+        <span onclick="cerrarVisor()" style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,.65);color:#fff;border-radius:16px;padding:5px 14px;font-size:13px">‹ Ventanas</span>
+      </div>
+    </div>
+
+    <div id="claude-ov">
+      <span class="ov-close" onclick="closeOv()">✕</span>
+      <div class="orb listen" id="orb"></div>
+      <div class="waves" id="waves"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="ov-label" id="ov-label">Escuchando…</div>
+      <div class="ov-text" id="ov-text">Di algo, te escucho</div>
+      <div class="confirm" id="ov-confirm" style="display:none">
+        <button class="no" onclick="ovNo()">No</button>
+        <button class="yes" onclick="ovYes()">Sí, hazlo</button>
+      </div>
+    </div>
+
+
+  </div>
+</div>
+
+<script>
+  function estado(s){ try{ document.title='RC:'+s; }catch(e){} }
+  function go(id){
+    document.getElementById('home').classList.remove('active');
+    document.getElementById('home').classList.add('back');
+    document.getElementById(id).classList.add('active');
+    estado(id);
+    if(id==='apps' && typeof cargarApps==='function') cargarApps();
+    if(id==='pantalla' && typeof cargarVentanas==='function') cargarVentanas();
+  }
+  function home(from){
+    if(from==='pantalla' && typeof cerrarVisor==='function') cerrarVisor();
+    document.getElementById(from).classList.remove('active');
+    const h=document.getElementById('home'); h.classList.remove('back'); h.classList.add('active');
+    estado('home');
+  }
+  function goGoogle(){ try{ if(window.Claude&&Claude.goHome) Claude.goHome(); }catch(e){} }
+  function tog(el){el.classList.toggle('on')}
+  function flash(el){el.style.outline='2px solid var(--claude)';setTimeout(()=>el.style.outline='',350)}
+  function togPlay(){const p=document.getElementById('sp-play');if(p)p.textContent=p.textContent==='⏸'?'▶':'⏸'}
+  // --- Pantalla: monitor supletorio del PC ---
+  let pantActivo=false, pantTimer=null, pantTipo='mon', pantId=0;
+  function cargarVentanas(){
+    var L=document.getElementById('pantalla-lista'); if(!L)return;
+    L.innerHTML=''; var msg=document.createElement('div');
+    msg.style.cssText='color:var(--tx3);text-align:center;margin:10px 6px;font-size:12px';
+    msg.textContent='Buscando ventanas…'; L.appendChild(msg);
+    fetch(PCBASE+'/api/pantalla/ventanas').then(r=>r.json()).then(d=>{
+      L.innerHTML='';
+      var ps=(d&&d.pantallas)||[];
+      ps.forEach(function(p){ L.appendChild(tarjetaVentana('mon',p.mon, p.titulo, 'monitor del PC','🖥️','#15203a','var(--blue)')); });
+      var vs=(d&&d.ventanas)||[];
+      vs.forEach(function(v){ L.appendChild(tarjetaVentana('hwnd',v.hwnd, v.titulo, v.min?'minimizada':'ventana','🪟','#102418','var(--green)')); });
+      if(!ps.length && !vs.length){ var m=document.createElement('div');
+        m.style.cssText='color:var(--tx3);text-align:center;margin:14px;font-size:12px';
+        m.textContent='Sin pantallas (¿PC encendido?)'; L.appendChild(m); }
+    }).catch(()=>{ L.innerHTML='';
+      var m=document.createElement('div'); m.style.cssText='color:var(--tx3);text-align:center;margin:14px;font-size:12px';
+      m.textContent='PC fuera de alcance'; L.appendChild(m); });
+  }
+  function tarjetaVentana(tipo,id,titulo,sub,ico,bg,col){
+    var c=document.createElement('div'); c.className='card';
+    c.innerHTML='<div class="ci"></div><div class="cn"><b></b><span></span></div>';
+    var ci=c.querySelector('.ci'); ci.style.background=bg; ci.style.color=col; ci.textContent=ico;
+    c.querySelector('b').textContent=(titulo||'(sin título)').substring(0,42);
+    c.querySelector('span').textContent=sub;
+    c.addEventListener('click',function(){ verPantalla(tipo,id); });
+    return c;
+  }
+  function verPantalla(tipo,id){
+    pantActivo=true; pantTipo=tipo; pantId=id;
+    document.getElementById('pantalla-visor').style.display='block';
+    var img=document.getElementById('pantalla-img');
+    var par=(tipo==='mon'?'mon=':'hwnd=')+id;
+    function siguiente(){ if(pantActivo) img.src=PCBASE+'/api/pantalla/captura?'+par+'&t='+Date.now(); }
+    img.onload=function(){ if(pantActivo) pantTimer=setTimeout(siguiente,700); };
+    img.onerror=function(){ if(pantActivo) pantTimer=setTimeout(siguiente,1500); };
+    siguiente();
+  }
+  function cerrarVisor(){
+    pantActivo=false; if(pantTimer){clearTimeout(pantTimer);pantTimer=null;}
+    var v=document.getElementById('pantalla-visor'); if(v)v.style.display='none';
+    var img=document.getElementById('pantalla-img'); if(img)img.src='';
+  }
+  function pantallaClick(ev){
+    var img=document.getElementById('pantalla-img');
+    if(!img||!img.naturalWidth) return;
+    var r=img.getBoundingClientRect();
+    var tx=ev.clientX-r.left, ty=ev.clientY-r.top;
+    var esc=Math.min(r.width/img.naturalWidth, r.height/img.naturalHeight);
+    var cw=img.naturalWidth*esc, ch=img.naturalHeight*esc;
+    var ox=(r.width-cw)/2, oy=(r.height-ch)/2;
+    var fx=(tx-ox)/cw, fy=(ty-oy)/ch;
+    if(fx<0||fx>1||fy<0||fy>1) return;        // tocó la zona negra (letterbox)
+    puntoToque(ev.clientX, ev.clientY);
+    fetch(PCBASE+'/api/pantalla/click',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({tipo:pantTipo,id:pantId,fx:fx,fy:fy})}).catch(()=>{});
+  }
+  function puntoToque(x,y){
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;left:'+(x-11)+'px;top:'+(y-11)+'px;width:22px;height:22px;'+
+      'border:2px solid #fff;border-radius:50%;z-index:9;pointer-events:none;'+
+      'box-shadow:0 0 6px rgba(0,0,0,.6);transition:transform .25s,opacity .25s;opacity:.95';
+    document.body.appendChild(d);
+    requestAnimationFrame(function(){ d.style.transform='scale(1.8)'; d.style.opacity='0'; });
+    setTimeout(function(){ d.remove(); }, 300);
+  }
+
+  const dias=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const mes=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  function tick(){
+    const d=new Date();
+    const p=n=>String(n).padStart(2,'0');
+    document.getElementById('clock').firstChild.textContent=p(d.getHours())+':'+p(d.getMinutes());
+    document.getElementById('sec').textContent=p(d.getSeconds());
+    document.getElementById('date').textContent=dias[d.getDay()]+' '+d.getDate()+' '+mes[d.getMonth()];
+  }
+  setInterval(tick,1000);tick();estado('home');
+
+  let sp=134;
+  setInterval(()=>{
+    const p=document.getElementById('sp-play'); if(p.textContent!=='⏸')return;
+    sp=(sp+1)%348; const w=(sp/348*100).toFixed(1);
+    document.getElementById('sp-prog').style.width=w+'%';
+    document.getElementById('sp-cur').textContent=Math.floor(sp/60)+':'+String(sp%60).padStart(2,'0');
+  },1000);
+
+  // ====== MIS APPS (datos reales del PC vía servidor puente) ======
+  // El servidor puente corre en el PC de Victor. Cambia la IP si tu PC usa otra.
+  const PCBASE='http://192.168.1.213:5055';
+  const appsDemo=[
+    {n:'Mis Finanzas',p:'5150',i:'💶',on:true},
+    {n:'Captación de clientes',p:'5072',i:'🎯',on:true},
+    {n:'Gestión de Talleres',p:'5120',i:'🔧',on:false},
+    {n:'Canal Reddit',p:'5130',i:'🎙️',on:true},
+    {n:'YouTube Ingresos',p:'5090',i:'📺',on:false},
+  ];
+  const al=document.getElementById('appslist');
+
+  function pintarCard(icono,nombre,sub,encendida,onToggle){
+    const c=document.createElement('div');c.className='card';
+    const ci=document.createElement('div');ci.className='ci';ci.style.background='#1a1f2e';ci.textContent=icono||'📦';
+    const cn=document.createElement('div');cn.className='cn';
+    cn.innerHTML='<b></b><span></span>';cn.querySelector('b').textContent=nombre;cn.querySelector('span').textContent=sub;
+    c.appendChild(ci);c.appendChild(cn);
+    if(onToggle){
+      const sw=document.createElement('div');sw.className='sw'+(encendida?' on':'');
+      sw.onclick=function(){ onToggle(sw); };
+      c.appendChild(sw);
+    }
+    al.appendChild(c);
+  }
+
+  function cargarApps(){
+    al.innerHTML='<div style="color:var(--tx3);text-align:center;margin-top:20px">Conectando con el PC…</div>';
+    const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),4000);
+    fetch(PCBASE+'/api/apps',{signal:ctrl.signal}).then(r=>r.json()).then(d=>{
+      clearTimeout(to);al.innerHTML='';
+      if(d&&d.online&&Array.isArray(d.apps)&&d.apps.length){
+        estado('apps-online-'+d.apps.length);
+        d.apps.forEach(it=>{
+          const a=it.app||{};const enc=(it.strEstado==='enMarcha');
+          const sub=a.puerto?('localhost:'+a.puerto+(enc?' · en marcha':'')):(a.tecnologia||a.tipo||'');
+          const puede=(a.tipo!=='enlace');
+          pintarCard(a.icono,a.nombre,sub, enc, puede?(function(sw){
+            sw.classList.toggle('on');const quiero=sw.classList.contains('on');
+            accionApp(a.id, quiero?'arrancar':'parar', sw, enc);
+          }):null);
+        });
+      } else {
+        estado('apps-pc-offline');
+        al.innerHTML='<div style="color:var(--amber);text-align:center;margin:14px 6px;font-size:13px">El PC no responde. '+((d&&d.error)||'Arranca el lanzador MisApps.')+'</div>';
+        appsDemo.forEach(a=>pintarCard(a.i,a.n,'localhost:'+a.p+' (demo)',a.on,null));
+      }
+    }).catch(()=>{
+      clearTimeout(to);estado('apps-sin-alcance');al.innerHTML='<div style="color:var(--tx3);text-align:center;margin:14px 6px;font-size:13px">PC fuera de alcance. Mostrando demo.</div>';
+      appsDemo.forEach(a=>pintarCard(a.i,a.n,'localhost:'+a.p+' (demo)',a.on,null));
+    });
+  }
+
+  function accionApp(id,orden,sw){
+    fetch(PCBASE+'/api/apps/'+id+'/'+orden,{method:'POST'}).then(r=>r.json()).then(d=>{
+      if(!d||!d.ok){ sw.classList.toggle('on'); }      // revertir si fallo
+      setTimeout(cargarApps,1200);                     // refrescar estado real
+    }).catch(()=>{ sw.classList.toggle('on'); });
+  }
+  cargarApps();
+
+  const guion=[
+    {label:'Escuchando…',text:'<span class="u">«Oye Claude, pon la luz del salón al 30% y dime cuánto gasté este mes»</span>',wait:2600,listen:true},
+    {label:'Pensando…',text:'Ajustando la luz del salón y consultando Mis Finanzas…',wait:2000,listen:false},
+    {label:'Claude',text:'Listo. Salón al 30%. Este mes llevas <b>1.240 €</b> de gasto, un 8% menos que el anterior.',wait:3600,listen:false},
+  ];
+  const guion2=[
+    {label:'Escuchando…',text:'<span class="u">«Oye Claude, cierra la app de talleres del ordenador»</span>',wait:2600,listen:true},
+    {label:'Pensando…',text:'Voy a cerrar «Gestión de Talleres» en el PC…',wait:1800,listen:false},
+    {confirm:true,label:'Confirmar',text:'¿Cierro <b>Gestión de Talleres</b>? Hay cambios sin guardar.'},
+  ];
+  let step=0,timer=null,current=guion;
+  function okClaude(){
+    document.getElementById('claude-ov').classList.add('show');
+    document.getElementById('ov-label').textContent='Escuchando…';
+    document.getElementById('ov-text').innerHTML='<span class="u">Habla…</span>';
+    document.getElementById('orb').classList.add('listen');
+    document.getElementById('waves').style.visibility='visible';
+    document.getElementById('ov-confirm').style.display='none';
+    estado('claude');
+    try{ if(window.Claude&&Claude.beep) Claude.beep(); }catch(e){}   // sonido de activacion
+    clearTimeout(timer); timer=setTimeout(closeOv, 20000);           // seguridad si algo falla
+  }
+  // Lo que vas diciendo, en vivo (lo llama el servicio de voz)
+  function ovParcial(t){
+    document.getElementById('ov-label').textContent='Escuchando…';
+    document.getElementById('ov-text').textContent=(t&&t.length)?t:'…';
+    document.getElementById('orb').classList.add('listen');
+    document.getElementById('waves').style.visibility='visible';
+    clearTimeout(timer); timer=setTimeout(closeOv, 20000);
+  }
+  function ovPensando(t){
+    document.getElementById('ov-label').textContent='Pensando…';
+    document.getElementById('ov-text').textContent=(t&&t.length)?t:'Un momento…';
+    document.getElementById('orb').classList.remove('listen');
+    document.getElementById('waves').style.visibility='hidden';
+    clearTimeout(timer); timer=setTimeout(closeOv, 60000);
+  }
+  function ovRespuesta(t){
+    document.getElementById('ov-label').textContent='Claude';
+    document.getElementById('ov-text').textContent=(t&&t.length)?t:'(sin respuesta)';
+    document.getElementById('orb').classList.remove('listen');
+    document.getElementById('waves').style.visibility='hidden';
+    clearTimeout(timer); timer=setTimeout(closeOv, 18000);
+  }
+  function ovNada(){
+    document.getElementById('ov-label').textContent='No te he oído';
+    document.getElementById('ov-text').innerHTML='<span class="u">Di "Oye Claude" otra vez</span>';
+    document.getElementById('waves').style.visibility='hidden';
+    clearTimeout(timer); timer=setTimeout(closeOv, 3500);
+  }
+  function startClaude(){ okClaude(); }
+  function runStep(){
+    const s=current[step];
+    document.getElementById('ov-label').textContent=s.label;
+    document.getElementById('ov-text').innerHTML=s.text;
+    document.getElementById('orb').classList.toggle('listen',!!s.listen);
+    document.getElementById('waves').style.visibility=s.listen?'visible':'hidden';
+    document.getElementById('ov-confirm').style.display=s.confirm?'flex':'none';
+    if(s.confirm)return;
+    timer=setTimeout(()=>{step++;if(step<current.length)runStep();else setTimeout(closeOv,500)},s.wait);
+  }
+  function ovYes(){document.getElementById('ov-label').textContent='Claude';document.getElementById('ov-text').innerHTML='Hecho. He cerrado la app.';document.getElementById('ov-confirm').style.display='none';setTimeout(closeOv,1800)}
+  function ovNo(){document.getElementById('ov-text').innerHTML='Vale, lo dejo abierto.';document.getElementById('ov-confirm').style.display='none';setTimeout(closeOv,1500)}
+  function closeOv(){clearTimeout(timer);document.getElementById('claude-ov').classList.remove('show');estado('home')}
+</script>
+</body>
+</html>

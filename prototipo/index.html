@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reloj Claude — prototipo</title>
+<style>
+  :root{
+    --bg:#07090d; --panel:#12161f; --panel2:#1b2130; --line:#262d3d;
+    --tx:#eef2f8; --tx2:#9aa6bd; --tx3:#5f6b82;
+    --claude:#d97757; --claude2:#f0a085;
+    --blue:#5b8cff; --green:#36d399; --amber:#f6c445; --pink:#f06595; --spot:#1db954;
+    --r:26px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:radial-gradient(1200px 800px at 50% -10%, #141926, #05070b 60%);
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:var(--tx);
+    display:flex;align-items:center;justify-content:center;min-height:100vh;gap:40px;flex-wrap:wrap;padding:24px
+  }
+  /* --- marco del reloj --- */
+  .device{
+    width:480px;height:480px;border-radius:40px;position:relative;overflow:hidden;
+    background:var(--bg);
+    box-shadow:0 0 0 12px #0a0c11, 0 0 0 15px #1d2230, 0 30px 80px rgba(0,0,0,.7);
+    flex:0 0 auto
+  }
+  .screen{position:absolute;inset:0;overflow:hidden}
+  /* --- vistas --- */
+  .view{position:absolute;inset:0;padding:22px 24px;display:flex;flex-direction:column;
+    transform:translateX(100%);transition:transform .32s cubic-bezier(.4,0,.2,1);opacity:0;pointer-events:none}
+  .view.active{transform:translateX(0);opacity:1;pointer-events:auto}
+  .view.back{transform:translateX(-100%)}
+
+  /* --- cabecera común --- */
+  .top{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:var(--tx2);margin-bottom:6px}
+  .top .date{font-weight:600;letter-spacing:.3px}
+  .status{display:flex;gap:10px;align-items:center}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+  .back-btn{display:flex;align-items:center;gap:8px;font-size:16px;color:var(--tx2);font-weight:600;cursor:pointer}
+  .back-btn svg{width:20px;height:20px}
+
+  /* ===== HOME ===== */
+  #home{justify-content:flex-start}
+  .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;margin-bottom:4px}
+  .clock{font-size:120px;font-weight:200;letter-spacing:-3px;line-height:.92;text-align:center;
+    font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff,#c6d0e4);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .clock .sec{font-size:38px;color:var(--claude);-webkit-text-fill-color:var(--claude);font-weight:400;margin-left:8px}
+  .weather{display:flex;align-items:center;justify-content:center;gap:16px}
+  .weather .t{font-size:48px;font-weight:300;line-height:1}
+  .weather .ico{font-size:48px}
+  .weather .meta{font-size:14px;color:var(--tx2);line-height:1.35;text-align:left}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:92px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:20px;height:76px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:.15s}
+  .tile:active{transform:scale(.94);background:var(--panel2)}
+  .tile .i{font-size:24px}
+  .tile .l{font-size:11px;color:var(--tx2);font-weight:600}
+  .tile.spotify .i{filter:none}
+
+  /* ===== barra inferior (mic OK Claude) ===== */
+  .okbar{position:absolute;left:0;right:0;bottom:0;height:0}
+  .mic{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
+    width:64px;height:64px;border-radius:50%;z-index:40;cursor:pointer;
+    background:linear-gradient(145deg,var(--claude),#b85c3e);
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 24px rgba(217,119,87,.45),0 0 0 6px rgba(217,119,87,.12)}
+  .mic:active{transform:translateX(-50%) scale(.92)}
+  .mic svg{width:28px;height:28px;fill:#fff}
+  .mic .pulse{position:absolute;inset:0;border-radius:50%;border:2px solid var(--claude);animation:pulse 2s infinite;opacity:0}
+  @keyframes pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(1.8);opacity:0}}
+
+  /* ===== paneles: listas ===== */
+  .h2{font-size:22px;font-weight:700;margin:2px 0 14px}
+  .scroll{overflow-y:auto;flex:1;margin:0 -6px;padding:0 6px 80px}
+  .scroll::-webkit-scrollbar{width:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:11px;
+    display:flex;align-items:center;gap:14px}
+  .card .ci{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto}
+  .card .cn{flex:1;min-width:0}
+  .card .cn b{font-size:16px;font-weight:600;display:block}
+  .card .cn span{font-size:12px;color:var(--tx3)}
+  /* toggle */
+  .sw{width:50px;height:29px;border-radius:15px;background:#2a3142;position:relative;flex:0 0 auto;cursor:pointer;transition:.2s}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#fff;transition:.2s}
+  .sw.on{background:var(--green)}
+  .sw.on::after{left:24px}
+  .sw.on.blue{background:var(--blue)} .sw.on.amber{background:var(--amber)}
+
+  /* ===== Spotify ===== */
+  #spotify .art{width:150px;height:150px;border-radius:22px;margin:4px auto 16px;
+    background:linear-gradient(135deg,#1db954,#0a6b2e,#083d1b);display:flex;align-items:center;justify-content:center;font-size:54px;
+    box-shadow:0 16px 40px rgba(29,185,84,.3)}
+  .track{text-align:center}
+  .track b{font-size:20px;display:block}
+  .track span{font-size:14px;color:var(--tx2)}
+  .bar{height:5px;border-radius:3px;background:#2a3142;margin:16px 4px 6px;overflow:hidden}
+  .bar>div{height:100%;width:38%;background:var(--spot);border-radius:3px}
+  .times{display:flex;justify-content:space-between;font-size:11px;color:var(--tx3);margin:0 4px}
+  .controls{display:flex;align-items:center;justify-content:center;gap:28px;margin-top:14px}
+  .controls .pc{font-size:26px;color:var(--tx);cursor:pointer}
+  .controls .play{width:58px;height:58px;border-radius:50%;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;font-size:24px;cursor:pointer}
+
+  /* ===== escena/HA tiles ===== */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+  .scene{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px;cursor:pointer;transition:.15s}
+  .scene:active{transform:scale(.96)}
+  .scene .si{font-size:24px}
+  .scene b{display:block;font-size:14px;margin-top:8px}
+  .scene span{font-size:11px;color:var(--tx3)}
+  .sensor{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 14px;margin-top:11px;font-size:14px}
+  .sensor b{font-size:17px}
+
+  /* ===== OK CLAUDE overlay ===== */
+  #claude-ov{position:absolute;inset:0;background:rgba(5,7,11,.94);backdrop-filter:blur(6px);z-index:50;
+    display:none;flex-direction:column;align-items:center;justify-content:center;padding:34px;text-align:center}
+  #claude-ov.show{display:flex}
+  .orb{width:120px;height:120px;border-radius:50%;position:relative;margin-bottom:26px;
+    background:radial-gradient(circle at 35% 35%,var(--claude2),var(--claude) 55%,#9e4b32);
+    box-shadow:0 0 60px rgba(217,119,87,.55)}
+  .orb.listen{animation:breathe 1.4s ease-in-out infinite}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  .waves{display:flex;gap:5px;align-items:center;justify-content:center;height:40px;margin-bottom:18px}
+  .waves span{width:5px;background:var(--claude);border-radius:3px;animation:w .9s ease-in-out infinite}
+  @keyframes w{0%,100%{height:8px}50%{height:34px}}
+  .ov-label{font-size:14px;color:var(--claude2);letter-spacing:2px;text-transform:uppercase;font-weight:700;margin-bottom:12px}
+  .ov-text{font-size:21px;line-height:1.35;font-weight:500;max-width:360px;min-height:58px}
+  .ov-text .u{color:var(--tx2);font-size:16px}
+  .confirm{display:flex;gap:14px;margin-top:24px}
+  .confirm button{border:0;border-radius:16px;padding:13px 26px;font-size:16px;font-weight:700;cursor:pointer}
+  .confirm .no{background:var(--panel2);color:var(--tx)}
+  .confirm .yes{background:var(--claude);color:#fff}
+  .ov-close{position:absolute;top:18px;right:22px;font-size:26px;color:var(--tx3);cursor:pointer}
+
+  .label-note{position:fixed;bottom:16px;left:0;right:0;text-align:center;color:#56607a;font-size:13px}
+  .side{max-width:300px;color:#8893a8;font-size:14px;line-height:1.6}
+  .side h1{font-size:20px;color:#eef2f8;margin-bottom:6px}
+  .side .tag{display:inline-block;background:#1b2130;border:1px solid #262d3d;border-radius:20px;padding:4px 12px;font-size:12px;color:#d97757;margin-bottom:16px}
+  .side ul{list-style:none;margin-top:10px} .side li{padding:6px 0;border-top:1px solid #1a1f2b;display:flex;gap:8px}
+  .side li::before{content:"›";color:#d97757}
+</style>
+</head>
+<body>
+
+<div class="device">
+  <div class="screen">
+
+    <!-- ===================== HOME ===================== -->
+    <div class="view active" id="home">
+      <div class="top">
+        <span class="date" id="date">—</span>
+        <span class="status"><span class="dot"></span><span>Claude</span> · 📶</span>
+      </div>
+      <div class="center">
+        <div class="clock" id="clock">00:00<span class="sec" id="sec">00</span></div>
+        <div class="weather">
+          <span class="ico">⛅</span>
+          <span class="t">19°</span>
+          <span class="meta">Parcialmente nublado<br>Madrid · máx 21° mín 9°</span>
+        </div>
+      </div>
+      <div class="tiles">
+        <div class="tile" onclick="go('luces')"><span class="i">💡</span><span class="l">Luces</span></div>
+        <div class="tile" onclick="go('spotify')"><span class="i">🎵</span><span class="l">Spotify</span></div>
+        <div class="tile" onclick="go('ha')"><span class="i">🏠</span><span class="l">Casa</span></div>
+        <div class="tile" onclick="go('apps')"><span class="i">🖥️</span><span class="l">Mis Apps</span></div>
+      </div>
+    </div>
+
+    <!-- ===================== LUCES / GOOGLE HOME ===================== -->
+    <div class="view" id="luces">
+      <div class="top"><span class="back-btn" onclick="home('luces')">‹ Atrás</span><span class="status">Google Home</span></div>
+      <div class="h2">💡 Luces</div>
+      <div class="scroll">
+        <div class="card"><div class="ci" style="background:#2a2410;color:var(--amber)">✨</div>
+          <div class="cn"><b>Todas las luces</b><span>5 encendidas</span></div>
+          <div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">🛋️</div>
+          <div class="cn"><b>Salón</b><span>Cálida · 60%</span></div><div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">🛏️</div>
+          <div class="cn"><b>Dormitorio</b><span>Apagada</span></div><div class="sw" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">🍳</div>
+          <div class="cn"><b>Cocina</b><span>Blanca · 100%</span></div><div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--amber)">💻</div>
+          <div class="cn"><b>Despacho</b><span>Cálida · 40%</span></div><div class="sw on amber" onclick="tog(this)"></div></div>
+        <div class="card"><div class="ci" style="background:#1a1f2e;color:var(--blue)">🖥️</div>
+          <div class="cn"><b>Tira LED PC</b><span>Azul</span></div><div class="sw on blue" onclick="tog(this)"></div></div>
+      </div>
+    </div>
+
+    <!-- ===================== HOME ASSISTANT / CASA ===================== -->
+    <div class="view" id="ha">
+      <div class="top"><span class="back-btn" onclick="home('ha')">‹ Atrás</span><span class="status">Home Assistant</span></div>
+      <div class="h2">🏠 Casa</div>
+      <div class="scroll">
+        <div class="grid2">
+          <div class="scene" onclick="flash(this)"><div class="si">🌙</div><b>Buenas noches</b><span>Apaga todo</span></div>
+          <div class="scene" onclick="flash(this)"><div class="si">🎬</div><b>Cine</b><span>Luz tenue</span></div>
+          <div class="scene" onclick="flash(this)"><div class="si">☀️</div><b>Buenos días</b><span>Persianas + luz</span></div>
+          <div class="scene" onclick="flash(this)"><div class="si">🎮</div><b>Gaming</b><span>PC + ambiente</span></div>
+        </div>
+        <div class="sensor"><span>🌡️ Temperatura salón</span><b>21,4°</b></div>
+        <div class="sensor"><span>💧 Humedad</span><b>48%</b></div>
+        <div class="sensor"><span>🚪 Puerta entrada</span><b>Cerrada</b></div>
+        <div class="card" style="margin-top:11px"><div class="ci" style="background:#102418;color:var(--green)">🔌</div>
+          <div class="cn"><b>Enchufe calefactor</b><span>Despacho</span></div><div class="sw on" onclick="tog(this)"></div></div>
+      </div>
+    </div>
+
+    <!-- ===================== SPOTIFY ===================== -->
+    <div class="view" id="spotify">
+      <div class="top"><span class="back-btn" onclick="home('spotify')">‹ Atrás</span><span class="status" style="color:var(--spot)">● Spotify</span></div>
+      <div class="art">🎧</div>
+      <div class="track"><b id="sp-title">Weightless</b><span>Marconi Union</span></div>
+      <div class="bar"><div id="sp-prog"></div></div>
+      <div class="times"><span id="sp-cur">2:14</span><span>5:48</span></div>
+      <div class="controls">
+        <span class="pc">⏮</span>
+        <span class="play" id="sp-play" onclick="togPlay()">⏸</span>
+        <span class="pc">⏭</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:20px;color:var(--tx3);font-size:13px">
+        🔊 <div class="bar" style="flex:1;margin:0"><div style="width:55%;background:var(--tx2)"></div></div>
+        <span>PC de Víctor</span>
+      </div>
+    </div>
+
+    <!-- ===================== MIS APPS ===================== -->
+    <div class="view" id="apps">
+      <div class="top"><span class="back-btn" onclick="home('apps')">‹ Atrás</span><span class="status">PC de Víctor · 📡</span></div>
+      <div class="h2">🖥️ Mis Apps</div>
+      <div class="scroll" id="appslist"></div>
+    </div>
+
+    <!-- ===================== OK CLAUDE OVERLAY ===================== -->
+    <div id="claude-ov">
+      <span class="ov-close" onclick="closeOv()">✕</span>
+      <div class="orb listen" id="orb"></div>
+      <div class="waves" id="waves"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="ov-label" id="ov-label">Escuchando…</div>
+      <div class="ov-text" id="ov-text">Di algo, te escucho</div>
+      <div class="confirm" id="ov-confirm" style="display:none">
+        <button class="no" onclick="ovNo()">No</button>
+        <button class="yes" onclick="ovYes()">Sí, hazlo</button>
+      </div>
+    </div>
+
+    <!-- mic -->
+    <div class="mic" onclick="startClaude()"><span class="pulse"></span>
+      <svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z"/></svg>
+    </div>
+
+  </div>
+</div>
+
+<div class="side">
+  <div class="tag">Prototipo · toca y prueba</div>
+  <h1>Reloj Claude</h1>
+  <p>Así quedaría la pantalla del reloj (480×480). Es una maqueta con datos de ejemplo para que decidas el aspecto; aún no está conectada de verdad.</p>
+  <ul>
+    <li>Toca las 4 teclas para abrir cada sección</li>
+    <li>Los interruptores y escenas responden</li>
+    <li>Pulsa el micro para ver el flujo de «OK Claude»</li>
+  </ul>
+  <p style="margin-top:14px;color:#56607a">Dime qué quitar, añadir o colocar distinto y lo ajusto antes de meterlo en el reloj.</p>
+</div>
+
+<script>
+  // ---------- navegación ----------
+  function go(id){
+    document.getElementById('home').classList.remove('active');
+    document.getElementById('home').classList.add('back');
+    const v=document.getElementById(id); v.classList.add('active');
+    if(id==='spotify') ;
+  }
+  function home(from){
+    document.getElementById(from).classList.remove('active');
+    const h=document.getElementById('home'); h.classList.remove('back'); h.classList.add('active');
+  }
+  function tog(el){el.classList.toggle('on')}
+  function flash(el){el.style.outline='2px solid var(--claude)';setTimeout(()=>el.style.outline='',350)}
+  function togPlay(){const p=document.getElementById('sp-play');p.textContent=p.textContent==='⏸'?'▶':'⏸'}
+
+  // ---------- reloj en vivo ----------
+  const dias=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const mes=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  function tick(){
+    const d=new Date();
+    const p=n=>String(n).padStart(2,'0');
+    document.getElementById('clock').firstChild.textContent=p(d.getHours())+':'+p(d.getMinutes());
+    document.getElementById('sec').textContent=p(d.getSeconds());
+    document.getElementById('date').textContent=dias[d.getDay()]+' '+d.getDate()+' '+mes[d.getMonth()];
+  }
+  setInterval(tick,1000);tick();
+
+  // ---------- Spotify progreso ----------
+  let sp=134;
+  setInterval(()=>{
+    const p=document.getElementById('sp-play'); if(p.textContent!=='⏸')return;
+    sp=(sp+1)%348; const w=(sp/348*100).toFixed(1);
+    document.getElementById('sp-prog').style.width=w+'%';
+    document.getElementById('sp-cur').textContent=Math.floor(sp/60)+':'+String(sp%60).padStart(2,'0');
+  },1000);
+
+  // ---------- Mis Apps (del apps.json de Víctor) ----------
+  const apps=[
+    {n:'Captación de clientes',p:'5xxx',i:'🎯',on:true},
+    {n:'Lanzador MisApps',p:'5050',i:'🚀',on:true},
+    {n:'Gestión de Talleres',p:'5120',i:'🔧',on:false},
+    {n:'Mis Finanzas',p:'5150',i:'💶',on:true},
+    {n:'YouTube Ingresos',p:'5090',i:'📊',on:false},
+    {n:'App Peritos',p:'5001',i:'📋',on:false},
+    {n:'Canal Reddit',p:'auto',i:'🎬',on:true},
+    {n:'Pantalla iPhone',p:'AirPlay',i:'📱',on:false},
+  ];
+  const al=document.getElementById('appslist');
+  apps.forEach(a=>{
+    const c=document.createElement('div');c.className='card';
+    c.innerHTML=`<div class="ci" style="background:#1a1f2e">${a.i}</div>
+      <div class="cn"><b>${a.n}</b><span>localhost:${a.p}</span></div>
+      <div class="sw ${a.on?'on':''}" onclick="tog(this)"></div>`;
+    al.appendChild(c);
+  });
+
+  // ---------- OK Claude (flujo simulado) ----------
+  const guion=[
+    {label:'Escuchando…',text:'<span class="u">«Oye Claude, pon la luz del salón al 30% y dime cuánto gasté este mes»</span>',wait:2600,listen:true},
+    {label:'Pensando…',text:'Ajustando la luz del salón y consultando Mis Finanzas…',wait:2000,listen:false},
+    {label:'Claude',text:'Listo. Salón al 30%. Este mes llevas <b>1.240 €</b> de gasto, un 8% menos que el anterior.',wait:3600,listen:false},
+  ];
+  const guion2=[
+    {label:'Escuchando…',text:'<span class="u">«Oye Claude, cierra la app de talleres del ordenador»</span>',wait:2600,listen:true},
+    {label:'Pensando…',text:'Voy a cerrar «Gestión de Talleres» en el PC…',wait:1800,listen:false},
+    {confirm:true,label:'Confirmar',text:'¿Cierro <b>Gestión de Talleres</b>? Hay cambios sin guardar.'},
+  ];
+  let step=0,timer=null,current=guion;
+  function startClaude(){
+    current = Math.random()<0.5?guion:guion2;
+    document.getElementById('claude-ov').classList.add('show');
+    step=0;runStep();
+  }
+  function runStep(){
+    const s=current[step];
+    document.getElementById('ov-label').textContent=s.label;
+    document.getElementById('ov-text').innerHTML=s.text;
+    document.getElementById('orb').classList.toggle('listen',!!s.listen);
+    document.getElementById('waves').style.visibility=s.listen?'visible':'hidden';
+    document.getElementById('ov-confirm').style.display=s.confirm?'flex':'none';
+    if(s.confirm)return;
+    timer=setTimeout(()=>{step++;if(step<current.length)runStep();else setTimeout(closeOv,500)},s.wait);
+  }
+  function ovYes(){document.getElementById('ov-label').textContent='Claude';document.getElementById('ov-text').innerHTML='Hecho. He cerrado la app.';document.getElementById('ov-confirm').style.display='none';setTimeout(closeOv,1800)}
+  function ovNo(){document.getElementById('ov-text').innerHTML='Vale, lo dejo abierto.';document.getElementById('ov-confirm').style.display='none';setTimeout(closeOv,1500)}
+  function closeOv(){clearTimeout(timer);document.getElementById('claude-ov').classList.remove('show')}
+</script>
+</body>
+</html>

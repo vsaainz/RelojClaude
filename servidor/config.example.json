@@ -1,0 +1,12 @@
+{
+    "puerto": 5055,
+    "misapps_url": "http://localhost:5050",
+    "ha_url": "",
+    "ha_token": "",
+    "claude_exe": "C:/ruta/a/claude.exe",
+    "claude_cwd": "C:/ruta/a/tu/repositorio",
+    "claude_timeout": 120,
+    "claude_activo": false,
+    "claude_clave": "GENERA_UNA_CLAVE_LARGA_Y_SECRETA",
+    "pantalla_clicks": true
+}
